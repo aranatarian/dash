@@ -1,0 +1,979 @@
+import React, { useState, useEffect } from 'react';
+import { 
+  Shield, 
+  BookOpen, 
+  CheckSquare, 
+  PenTool, 
+  Menu, 
+  X, 
+  ExternalLink, 
+  Bot, 
+  Scale, 
+  Save, 
+  Trash2, 
+  Plus, 
+  Clock, 
+  AlertCircle, 
+  FileText,
+  Copy,
+  Download,
+  Phone,
+  Mail, 
+  Sparkles, 
+  Terminal,
+  MessageSquare,
+  Loader,
+  Headphones,
+  Music,
+  Info,
+  FileDown,
+  ChevronRight,
+  LayoutDashboard,
+  Quote,
+  Sun,
+  CloudRain,
+  Wind,
+  ListTodo // Added for the planner
+} from 'lucide-react';
+
+const apiKey = ""; // API Key provided by runtime environment
+
+const LegalDashboard = () => {
+  const [activeTab, setActiveTab] = useState('home');
+  const [tasks, setTasks] = useState([]);
+  const [notes, setNotes] = useState([]);
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [modalType, setModalType] = useState('task'); // 'task' or 'note'
+  
+  // New Item State
+  const [newItemText, setNewItemText] = useState('');
+  const [newItemDate, setNewItemDate] = useState('');
+  const [newItemCategory, setNewItemCategory] = useState('General');
+
+  // Quote State
+  const [quote, setQuote] = useState({ text: "Workers of the world unite; you have nothing to lose but your chains.", author: "Karl Marx" });
+
+  const quotes = [
+    { text: "The philosophers have only interpreted the world, in various ways. The point, however, is to change it.", author: "Karl Marx" },
+    { text: "History repeats itself, first as tragedy, second as farce.", author: "Karl Marx" },
+    { text: "From each according to his ability, to each according to his needs.", author: "Karl Marx" },
+    { text: "The history of all hitherto existing society is the history of class struggles.", author: "Karl Marx" },
+    { text: "Workers of the world unite; you have nothing to lose but your chains.", author: "Karl Marx" },
+    { text: "Reason has always existed, but not always in a reasonable form.", author: "Karl Marx" },
+    { text: "Revolutions are the locomotives of history.", author: "Karl Marx" }
+  ];
+
+  useEffect(() => {
+    // Random quote on load
+    setQuote(quotes[Math.floor(Math.random() * quotes.length)]);
+  }, []);
+
+  // Load data from local storage on mount
+  useEffect(() => {
+    const savedTasks = localStorage.getItem('legal_dashboard_tasks');
+    const savedNotes = localStorage.getItem('legal_dashboard_notes');
+    if (savedTasks) setTasks(JSON.parse(savedTasks));
+    if (savedNotes) setNotes(JSON.parse(savedNotes));
+  }, []);
+
+  // Save data to local storage on change
+  useEffect(() => {
+    localStorage.setItem('legal_dashboard_tasks', JSON.stringify(tasks));
+    localStorage.setItem('legal_dashboard_notes', JSON.stringify(notes));
+  }, [tasks, notes]);
+
+  // --- Shared Gemini API Function ---
+  const fetchGemini = async (prompt) => {
+    try {
+      const fetchWithRetry = async (retries = 3, delay = 1000) => {
+        try {
+          const response = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`,
+            {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({
+                contents: [{
+                  parts: [{ text: prompt }]
+                }]
+              })
+            }
+          );
+
+          if (!response.ok) {
+            const errorData = await response.json();
+            throw new Error(errorData.error?.message || 'API Error');
+          }
+
+          return await response.json();
+        } catch (error) {
+          if (retries > 0) {
+            await new Promise(resolve => setTimeout(resolve, delay));
+            return fetchWithRetry(retries - 1, delay * 2);
+          }
+          throw error;
+        }
+      };
+
+      const data = await fetchWithRetry();
+      return data.candidates?.[0]?.content?.parts?.[0]?.text || null;
+    } catch (error) {
+      console.error("Gemini Error:", error);
+      throw error;
+    }
+  };
+
+  const addTask = () => {
+    if (!newItemText) return;
+    const newTask = {
+      id: Date.now(),
+      text: newItemText,
+      date: newItemDate || new Date().toISOString().split('T')[0],
+      category: newItemCategory,
+      completed: false
+    };
+    setTasks([...tasks, newTask]);
+    setNewItemText('');
+    setNewItemDate('');
+    setShowAddModal(false);
+  };
+
+  const addNote = () => {
+    if (!newItemText) return;
+    const newNote = {
+      id: Date.now(),
+      text: newItemText,
+      date: newItemDate || new Date().toLocaleString(),
+      category: newItemCategory,
+      timestamp: Date.now()
+    };
+    setNotes([newNote, ...notes]); // Newest first
+    setNewItemText('');
+    setNewItemDate('');
+    setShowAddModal(false);
+  };
+
+  const toggleTask = (id) => {
+    setTasks(tasks.map(t => t.id === id ? { ...t, completed: !t.completed } : t));
+  };
+
+  const deleteTask = (id) => setTasks(tasks.filter(t => t.id !== id));
+  const deleteNote = (id) => setNotes(notes.filter(n => n.id !== id));
+
+  const exportData = () => {
+    const data = { tasks, notes, exportDate: new Date().toLocaleString() };
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `cassandra-legal-backup-${new Date().toISOString().split('T')[0]}.json`;
+    a.click();
+  };
+
+  const openAddModal = (type) => {
+    setModalType(type);
+    setNewItemText('');
+    setNewItemDate(type === 'task' ? '' : new Date().toLocaleString());
+    setShowAddModal(true);
+  };
+
+  // --- Components ---
+
+  const Navigation = () => (
+    <nav className="fixed bottom-0 left-0 w-full bg-zinc-900/80 backdrop-blur-lg text-zinc-400 border-t border-zinc-800 z-50 safe-area-pb">
+      <div className="flex justify-around items-center h-20">
+        <NavButton icon={<Shield size={22} />} label="Home" id="home" />
+        <NavButton icon={<Sparkles size={22} />} label="AI Tools" id="ai" />
+        <NavButton icon={<PenTool size={22} />} label="Journal" id="journal" />
+        <NavButton icon={<BookOpen size={22} />} label="Resources" id="resources" />
+      </div>
+    </nav>
+  );
+
+  const NavButton = ({ icon, label, id }) => (
+    <button 
+      onClick={() => setActiveTab(id)}
+      className={`flex flex-col items-center justify-center w-full h-full space-y-1.5 transition-all duration-300 ${activeTab === id ? 'text-indigo-400' : 'hover:text-zinc-200'}`}
+    >
+      <div className={`p-1 rounded-xl transition-all ${activeTab === id ? 'bg-indigo-500/10' : ''}`}>
+        {icon}
+      </div>
+      <span className="text-[10px] font-medium tracking-wide">{label}</span>
+    </button>
+  );
+
+  const Header = () => (
+    <header className="bg-zinc-900/80 backdrop-blur-md text-zinc-100 p-3 sticky top-0 z-40 border-b border-zinc-800">
+      <div className="flex justify-between items-center max-w-3xl mx-auto w-full">
+        <div className="flex items-center space-x-3">
+          <img 
+            src="NEW LOGO233.jpg" 
+            alt="Natarian Revolutionary Media" 
+            className="h-12 w-auto object-contain rounded-md"
+            onError={(e) => {e.target.onerror = null; e.target.src = "https://placehold.co/100x100?text=NRM";}}
+          />
+          <div>
+            <h1 className="text-lg font-bold tracking-tight text-white leading-tight">Cassandra's Hub</h1>
+            <p className="text-[10px] text-indigo-400 font-medium tracking-wide uppercase">Powered by Natarian Revolutionary Services</p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+            <a href="mailto:your.email@example.com" className="bg-zinc-800 hover:bg-zinc-700 text-zinc-200 px-3 py-2 rounded-full text-xs font-semibold transition-colors flex items-center gap-2 border border-zinc-700">
+                <Mail size={14} />
+            </a>
+            <button onClick={exportData} className="text-zinc-400 hover:text-indigo-400 transition-colors p-2 rounded-full hover:bg-zinc-800" title="Export Data">
+            <Download size={20} />
+            </button>
+        </div>
+      </div>
+    </header>
+  );
+
+  // --- Views ---
+
+  const HomeView = () => {
+    const pendingTasks = tasks.filter(t => !t.completed).length;
+    
+    return (
+      <div className="p-4 space-y-6 pb-28 bg-zinc-950 min-h-screen">
+        
+        {/* Top Widget Row */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {/* Weather Widget (Mock Data) */}
+            <div className="bg-gradient-to-br from-blue-900/40 to-zinc-900 border border-white/5 rounded-2xl p-4 flex items-center justify-between shadow-lg">
+                <div>
+                    <div className="flex items-center gap-2 text-blue-300 mb-1">
+                        <Sun size={18} />
+                        <span className="text-xs font-bold uppercase tracking-wider">Weather Intel</span>
+                    </div>
+                    <p className="text-2xl font-bold text-white">24°C</p>
+                    <p className="text-xs text-zinc-400">Jordan Springs, NSW</p>
+                </div>
+                <div className="text-right">
+                    <p className="text-xs text-zinc-500 font-mono">HUM: 45%</p>
+                    <p className="text-xs text-zinc-500 font-mono">WIND: 12km/h</p>
+                </div>
+            </div>
+
+            {/* Quote Widget */}
+            <div className="bg-gradient-to-br from-indigo-900/40 to-zinc-900 border border-white/5 rounded-2xl p-4 shadow-lg flex flex-col justify-center relative overflow-hidden">
+                <Quote size={48} className="absolute -right-2 -bottom-4 text-white/5" />
+                <p className="text-sm text-indigo-100 font-medium italic leading-relaxed relative z-10">"{quote.text}"</p>
+                <p className="text-xs text-indigo-400 mt-2 font-bold uppercase tracking-wide relative z-10">— {quote.author}</p>
+            </div>
+        </div>
+
+        {/* Status Card */}
+        <div className="bg-gradient-to-r from-indigo-900 to-zinc-900 text-white rounded-3xl p-6 shadow-2xl border border-white/5 relative overflow-hidden">
+          <div className="absolute -right-10 -top-10 opacity-10">
+             <Shield size={180} />
+          </div>
+          <h2 className="text-sm font-bold uppercase tracking-wider text-indigo-300 mb-6">Dashboard Overview</h2>
+          <div className="flex gap-8 relative z-10">
+            <div>
+              <p className="text-indigo-200/60 text-xs font-medium mb-1">Pending Tasks</p>
+              <p className="text-4xl font-bold tracking-tighter">{pendingTasks}</p>
+            </div>
+            <div>
+               <p className="text-indigo-200/60 text-xs font-medium mb-1">Journal Entries</p>
+               <p className="text-4xl font-bold tracking-tighter">{notes.length}</p>
+            </div>
+          </div>
+        </div>
+
+        {/* Quick Actions */}
+        <div className="grid grid-cols-2 gap-4">
+          <button onClick={() => openAddModal('task')} className="bg-zinc-900 border border-zinc-800 p-5 rounded-2xl shadow-lg flex flex-col items-center justify-center gap-3 hover:bg-zinc-800 hover:border-indigo-500/30 transition-all group active:scale-95">
+            <div className="bg-zinc-800 p-3 rounded-full text-indigo-400 group-hover:text-indigo-300 group-hover:bg-indigo-500/20 transition-colors">
+              <CheckSquare size={24} />
+            </div>
+            <span className="font-semibold text-sm text-zinc-300">New Task</span>
+          </button>
+          <button onClick={() => openAddModal('note')} className="bg-zinc-900 border border-zinc-800 p-5 rounded-2xl shadow-lg flex flex-col items-center justify-center gap-3 hover:bg-zinc-800 hover:border-rose-500/30 transition-all group active:scale-95">
+            <div className="bg-zinc-800 p-3 rounded-full text-rose-400 group-hover:text-rose-300 group-hover:bg-rose-500/20 transition-colors">
+              <PenTool size={24} />
+            </div>
+            <span className="font-semibold text-sm text-zinc-300">Log Entry</span>
+          </button>
+        </div>
+
+        {/* Tasks Section */}
+        <div>
+            <div className="flex justify-between items-center mb-3 mt-2 px-1">
+                <h3 className="font-bold text-zinc-200 text-sm uppercase tracking-widest">Your Tasks</h3>
+                <button onClick={() => setActiveTab('tasks')} className="text-indigo-400 hover:text-indigo-300 text-xs font-medium flex items-center gap-1">
+                    View All <ChevronRight size={14} />
+                </button>
+            </div>
+            
+            <div className="space-y-3">
+                {tasks.length === 0 && (
+                <div className="text-center py-8 text-zinc-600 bg-zinc-900/30 rounded-2xl border border-zinc-800/50">
+                    <CheckSquare size={24} className="opacity-30 mx-auto mb-2" />
+                    <p className="text-xs">No active tasks</p>
+                </div>
+                )}
+                {tasks.sort((a,b) => a.completed - b.completed).slice(0, 5).map(task => (
+                <div key={task.id} className={`p-4 rounded-2xl border ${task.completed ? 'bg-zinc-900/30 border-zinc-800/50 opacity-50' : 'bg-zinc-900 border-zinc-800 hover:border-indigo-500/30'} flex items-start gap-4 transition-all group`}>
+                    <button 
+                    onClick={() => toggleTask(task.id)}
+                    className={`mt-1 flex-shrink-0 w-5 h-5 rounded-full border-2 flex items-center justify-center transition-all ${task.completed ? 'bg-zinc-800 border-zinc-800 text-zinc-500' : 'border-zinc-600 hover:border-indigo-500 text-transparent hover:text-indigo-500'}`}
+                    >
+                    {task.completed && <CheckSquare size={12} />}
+                    </button>
+                    <div className="flex-1">
+                    <p className={`font-medium text-sm ${task.completed ? 'line-through text-zinc-500' : 'text-zinc-200'}`}>{task.text}</p>
+                    <div className="flex gap-2 mt-1.5">
+                        <span className="bg-zinc-800 text-zinc-400 px-1.5 py-0.5 rounded-md text-[9px] font-medium border border-zinc-700">{task.category}</span>
+                        {task.date && <span className="text-rose-400 px-1.5 py-0.5 rounded-md text-[9px] font-medium flex items-center gap-1 bg-rose-500/5 border border-rose-500/10"><Clock size={8} /> {task.date}</span>}
+                    </div>
+                    </div>
+                    <button onClick={() => deleteTask(task.id)} className="text-zinc-600 hover:text-rose-500 p-1 rounded-full hover:bg-zinc-800 transition-colors">
+                    <Trash2 size={16} />
+                    </button>
+                </div>
+                ))}
+            </div>
+        </div>
+
+        {/* Quick Links */}
+        <div className="space-y-3">
+          <h3 className="font-bold text-zinc-500 text-xs uppercase tracking-widest pl-1">Quick Access</h3>
+          <button onClick={() => setActiveTab('ai')} className="w-full bg-zinc-900 border border-zinc-800 p-4 rounded-2xl hover:bg-zinc-800 hover:border-indigo-500/50 transition-all flex justify-between items-center group text-left">
+            <div className="flex items-center gap-4">
+              <div className="bg-purple-500/10 p-2 rounded-lg text-purple-400">
+                <Sparkles size={20} />
+              </div>
+              <div>
+                <p className="font-bold text-zinc-200">AI Assistance</p>
+                <p className="text-xs text-zinc-500">Simplify Text & Draft Emails</p>
+              </div>
+            </div>
+            <ChevronRight size={18} className="text-zinc-600 group-hover:text-indigo-400 transition-colors" />
+          </button>
+          
+          <a href="https://www.comcourts.gov.au/" target="_blank" rel="noreferrer" className="block bg-zinc-900 border border-zinc-800 p-4 rounded-2xl hover:bg-zinc-800 hover:border-indigo-500/50 transition-all flex justify-between items-center group">
+            <div className="flex items-center gap-4">
+              <div className="bg-blue-500/10 p-2 rounded-lg text-blue-400">
+                <Shield size={20} />
+              </div>
+              <div>
+                <p className="font-bold text-zinc-200">Commonwealth Courts</p>
+                <p className="text-xs text-zinc-500">File Management Portal</p>
+              </div>
+            </div>
+            <ChevronRight size={18} className="text-zinc-600 group-hover:text-indigo-400 transition-colors" />
+          </a>
+        </div>
+
+         {/* Support Section */}
+         <div className="bg-rose-950/10 border border-rose-900/30 p-5 rounded-2xl">
+            <h3 className="font-bold text-rose-400 mb-3 flex items-center gap-2 text-sm">
+              <AlertCircle size={16} /> Support Services
+            </h3>
+            <div className="flex gap-3 overflow-x-auto pb-2 scrollbar-hide">
+               <a href="tel:131114" className="flex-shrink-0 bg-zinc-900 hover:bg-zinc-800 px-4 py-2 rounded-full border border-zinc-800 text-zinc-300 text-xs font-semibold transition-colors flex items-center gap-2">
+                 Lifeline (13 11 14)
+               </a>
+               <a href="tel:1800737732" className="flex-shrink-0 bg-zinc-900 hover:bg-zinc-800 px-4 py-2 rounded-full border border-zinc-800 text-zinc-300 text-xs font-semibold transition-colors flex items-center gap-2">
+                 1800RESPECT
+               </a>
+            </div>
+         </div>
+      </div>
+    );
+  };
+
+  const TasksView = () => {
+    // State for AI Planning feature
+    const [showPlanInput, setShowPlanInput] = useState(false);
+    const [planGoal, setPlanGoal] = useState('');
+    const [isPlanning, setIsPlanning] = useState(false);
+
+    const handleAIPlan = async () => {
+      if (!planGoal) return;
+      setIsPlanning(true);
+      
+      const prompt = `You are a tactical legal advisor for a self-represented litigant. 
+      Goal: "${planGoal}". 
+      Task: Generate 3-5 concrete, short, actionable tasks to achieve this goal. 
+      Format: Return ONLY the list of tasks, one per line. No numbering, no bullets, no intro text.`;
+
+      try {
+        const response = await fetchGemini(prompt);
+        if (response) {
+          const newTasksLines = response.split('\n').filter(line => line.trim() !== '');
+          const newTasksObjects = newTasksLines.map(text => ({
+            id: Date.now() + Math.random(),
+            text: text.replace(/^[-*•]\s*/, '').trim(), // Clean up bullets just in case
+            date: new Date().toISOString().split('T')[0],
+            category: 'AI Plan',
+            completed: false
+          }));
+          setTasks(prev => [...prev, ...newTasksObjects]);
+          setPlanGoal('');
+          setShowPlanInput(false);
+        }
+      } catch (error) {
+        alert("Failed to generate plan. Try again.");
+      } finally {
+        setIsPlanning(false);
+      }
+    };
+
+    return (
+      <div className="p-4 pb-28 h-full flex flex-col bg-zinc-950 min-h-screen">
+        <div className="flex justify-between items-center mb-6 mt-2">
+          <h2 className="text-2xl font-bold text-white tracking-tight">Tasks</h2>
+          <div className="flex gap-2">
+            <button 
+              onClick={() => setShowPlanInput(!showPlanInput)} 
+              className="bg-zinc-800 text-indigo-400 p-3 rounded-full shadow-lg hover:bg-zinc-700 border border-zinc-700 transition-all active:scale-95"
+              title="AI Mission Planner"
+            >
+              <Sparkles size={20} />
+            </button>
+            <button onClick={() => openAddModal('task')} className="bg-indigo-600 text-white p-3 rounded-full shadow-lg shadow-indigo-900/20 hover:bg-indigo-500 transition-all active:scale-95">
+              <Plus size={24} />
+            </button>
+          </div>
+        </div>
+
+        {/* AI Plan Input Area */}
+        {showPlanInput && (
+          <div className="mb-6 bg-indigo-900/20 border border-indigo-500/30 p-4 rounded-2xl animate-slide-up">
+            <h3 className="text-sm font-bold text-indigo-400 uppercase tracking-wider mb-2 flex items-center gap-2">
+              <Bot size={16} /> Tactical Mission Planner
+            </h3>
+            <div className="flex gap-2">
+              <input 
+                type="text" 
+                value={planGoal}
+                onChange={(e) => setPlanGoal(e.target.value)}
+                placeholder="e.g. Prepare for child custody hearing..."
+                className="flex-1 bg-zinc-900/80 border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white focus:border-indigo-500 outline-none"
+              />
+              <button 
+                onClick={handleAIPlan}
+                disabled={isPlanning || !planGoal}
+                className="bg-indigo-600 text-white px-4 py-2 rounded-xl font-bold text-xs uppercase tracking-wide hover:bg-indigo-500 disabled:opacity-50 disabled:cursor-wait"
+              >
+                {isPlanning ? <Loader className="animate-spin" size={16}/> : "Generate"}
+              </button>
+            </div>
+          </div>
+        )}
+        
+        <div className="space-y-3">
+          {tasks.length === 0 && !showPlanInput && (
+            <div className="text-center py-20 text-zinc-600">
+              <div className="bg-zinc-900 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
+                  <CheckSquare size={32} className="opacity-50" />
+              </div>
+              <p className="text-sm font-medium">No active tasks</p>
+              <p className="text-xs mt-1">Add a task or use the AI Planner</p>
+            </div>
+          )}
+          {tasks.sort((a,b) => a.completed - b.completed).map(task => (
+            <div key={task.id} className={`p-4 rounded-2xl border ${task.completed ? 'bg-zinc-900/30 border-zinc-800/50 opacity-50' : 'bg-zinc-900 border-zinc-800 hover:border-indigo-500/30'} flex items-start gap-4 transition-all group`}>
+              <button 
+                onClick={() => toggleTask(task.id)}
+                className={`mt-1 flex-shrink-0 w-6 h-6 rounded-full border-2 flex items-center justify-center transition-all ${task.completed ? 'bg-zinc-800 border-zinc-800 text-zinc-500' : 'border-zinc-600 hover:border-indigo-500 text-transparent hover:text-indigo-500'}`}
+              >
+                {task.completed && <CheckSquare size={14} />}
+              </button>
+              <div className="flex-1">
+                <p className={`font-medium text-sm ${task.completed ? 'line-through text-zinc-500' : 'text-zinc-200'}`}>{task.text}</p>
+                <div className="flex gap-2 mt-2">
+                  <span className={`px-2 py-1 rounded-lg text-[10px] font-medium border ${task.category === 'AI Plan' ? 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20' : 'bg-zinc-800 text-zinc-400 border-zinc-700'}`}>{task.category}</span>
+                  {task.date && <span className="text-rose-400 px-2 py-1 rounded-lg text-[10px] font-medium flex items-center gap-1 bg-rose-500/5 border border-rose-500/10"><Clock size={10} /> {task.date}</span>}
+                </div>
+              </div>
+              <button onClick={() => deleteTask(task.id)} className="text-zinc-600 hover:text-rose-500 p-2 rounded-full hover:bg-zinc-800 transition-colors">
+                <Trash2 size={18} />
+              </button>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  };
+
+  const JournalView = () => (
+    <div className="p-4 pb-28 bg-zinc-950 min-h-screen">
+      <div className="flex justify-between items-center mb-8 mt-2">
+        <div>
+          <h2 className="text-2xl font-bold text-white tracking-tight">Journal</h2>
+          <p className="text-sm text-zinc-500 mt-1">Personal record & evidence</p>
+        </div>
+        <button onClick={() => openAddModal('note')} className="bg-indigo-600 text-white p-3 rounded-full shadow-lg shadow-indigo-900/20 hover:bg-indigo-500 transition-all active:scale-95">
+          <Plus size={24} />
+        </button>
+      </div>
+
+      <div className="space-y-4">
+        {notes.length === 0 && (
+          <div className="text-center py-20 text-zinc-600">
+            <div className="bg-zinc-900 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
+                <PenTool size={32} className="opacity-50" />
+            </div>
+            <p className="text-sm font-medium">Journal is empty</p>
+          </div>
+        )}
+        {notes.map(note => (
+          <div key={note.id} className="bg-zinc-900 p-5 rounded-2xl border border-zinc-800 hover:border-zinc-700 transition-all relative group">
+            <div className="flex justify-between items-center mb-3">
+               <span className="bg-indigo-500/10 text-indigo-400 text-[10px] font-bold px-2 py-1 rounded-lg uppercase tracking-wide border border-indigo-500/20">{note.category}</span>
+               <span className="text-[10px] text-zinc-500 font-medium">{note.date}</span>
+            </div>
+            <p className="text-zinc-300 whitespace-pre-wrap text-sm leading-relaxed">{note.text}</p>
+            <button onClick={() => deleteNote(note.id)} className="absolute top-3 right-3 p-2 text-zinc-600 hover:text-rose-500 rounded-full hover:bg-zinc-800 transition-all opacity-0 group-hover:opacity-100">
+              <Trash2 size={16} />
+            </button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+
+  const AIToolsView = () => {
+    const [toolMode, setToolMode] = useState('decrypt'); // 'decrypt' or 'draft'
+    const [inputText, setInputText] = useState('');
+    const [aiResponse, setAiResponse] = useState('');
+    const [isLoading, setIsLoading] = useState(false);
+
+    const handleExecute = async () => {
+      if (!inputText) return;
+      setIsLoading(true);
+      setAiResponse('');
+      
+      let prompt = "";
+      if (toolMode === 'decrypt') {
+        prompt = `You are a helpful legal assistant for a self-represented litigant in Australia. 
+        TASK: Translate the following legal text into simple, plain English. 
+        CRITICAL: Highlight any deadlines, obligations, or threats specifically. 
+        Keep the tone neutral and factual.
+        TEXT TO ANALYZE: ${inputText}`;
+      } else {
+        prompt = `You are a legal assistant. 
+        TASK: Draft a formal, professional, and firm response based on the instructions below. 
+        CONTEXT: Australian law. 
+        TONE: Unemotional, factual, defensive but polite. Do not admit liability.
+        INSTRUCTIONS/CONTEXT: ${inputText}`;
+      }
+
+      try {
+        const response = await fetchGemini(prompt);
+        setAiResponse(response || "No response generated.");
+      } catch (error) {
+        setAiResponse("Connection error. Please try again.");
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    const copyToClipboard = (text) => {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+        alert("Text copied to clipboard.");
+      } catch (err) {
+        console.error('Failed to copy text: ', err);
+      }
+      document.body.removeChild(textarea);
+    };
+
+    return (
+      <div className="p-4 pb-28 bg-zinc-950 min-h-screen">
+        <h2 className="text-2xl font-bold text-white tracking-tight mb-6 mt-2">AI Assistant</h2>
+
+        {/* Dynamic AI Tools Section */}
+        <div className="bg-zinc-900 border border-zinc-800 rounded-3xl p-1 mb-6 shadow-xl overflow-hidden">
+           
+           {/* Tool Selector */}
+           <div className="flex p-1 bg-zinc-900">
+             <button 
+                onClick={() => { setToolMode('decrypt'); setAiResponse(''); }}
+                className={`flex-1 py-3 rounded-xl text-sm font-semibold transition-all ${toolMode === 'decrypt' ? 'bg-zinc-800 text-white shadow-sm' : 'text-zinc-500 hover:text-zinc-300'}`}
+             >
+                Simplify Text
+             </button>
+             <button 
+                onClick={() => { setToolMode('draft'); setAiResponse(''); }}
+                className={`flex-1 py-3 rounded-xl text-sm font-semibold transition-all ${toolMode === 'draft' ? 'bg-zinc-800 text-white shadow-sm' : 'text-zinc-500 hover:text-zinc-300'}`}
+             >
+                Draft Response
+             </button>
+           </div>
+
+           <div className="p-5">
+             {/* Input Area */}
+             <div className="space-y-4">
+                <div className="relative">
+                    <textarea 
+                        value={inputText}
+                        onChange={(e) => setInputText(e.target.value)}
+                        className="w-full h-40 bg-zinc-950 border border-zinc-800 rounded-2xl p-4 text-zinc-300 text-sm focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 outline-none resize-none placeholder:text-zinc-600"
+                        placeholder={toolMode === 'decrypt' ? "Paste the confusing legal text here..." : "Describe what you need to say..."}
+                    />
+                </div>
+                
+                <button 
+                    onClick={handleExecute}
+                    disabled={isLoading || !inputText}
+                    className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-semibold py-4 rounded-2xl flex items-center justify-center gap-2 transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-indigo-900/20 active:scale-[0.98]"
+                >
+                    {isLoading ? <Loader className="animate-spin" size={20} /> : <><Sparkles size={18} /> Generate Response</>}
+                </button>
+             </div>
+
+             {/* Output Area */}
+             {aiResponse && (
+                 <div className="mt-6 animate-slide-up">
+                     <div className="flex justify-between items-center mb-2 px-1">
+                         <span className="text-xs font-bold text-indigo-400 uppercase tracking-wider">Analysis Result</span>
+                         <button onClick={() => copyToClipboard(aiResponse)} className="text-zinc-500 hover:text-white text-xs flex items-center gap-1.5 font-medium bg-zinc-800 px-2 py-1 rounded-md transition-colors">
+                             <Copy size={12} /> Copy Text
+                         </button>
+                     </div>
+                     <div className="bg-zinc-800/50 border border-zinc-700/50 p-5 rounded-2xl text-zinc-300 text-sm leading-7 whitespace-pre-wrap">
+                         {aiResponse}
+                     </div>
+                 </div>
+             )}
+           </div>
+        </div>
+        
+        {/* External Links */}
+        <div className="space-y-3">
+           <h4 className="text-xs text-zinc-500 font-bold uppercase tracking-widest pl-1">External Tools</h4>
+          <div className="grid grid-cols-1 gap-3">
+             <a href="https://lexmateai.com.au/" target="_blank" className="flex items-center justify-between p-4 bg-zinc-900 border border-zinc-800 rounded-2xl hover:border-purple-500/50 group transition-all hover:bg-zinc-800">
+                <span className="text-sm font-semibold text-zinc-300 group-hover:text-white flex items-center gap-3"><Bot size={18} className="text-purple-500"/> Lexmate AI</span>
+                <ExternalLink size={16} className="text-zinc-600 group-hover:text-purple-400" />
+             </a>
+             <a href="https://lawconnect.com/en-au" target="_blank" className="flex items-center justify-between p-4 bg-zinc-900 border border-zinc-800 rounded-2xl hover:border-blue-500/50 group transition-all hover:bg-zinc-800">
+                <span className="text-sm font-semibold text-zinc-300 group-hover:text-white flex items-center gap-3"><MessageSquare size={18} className="text-blue-500"/> LawConnect</span>
+                <ExternalLink size={16} className="text-zinc-600 group-hover:text-blue-400" />
+             </a>
+          </div>
+        </div>
+
+      </div>
+    );
+  };
+
+  const ResourcesView = () => (
+    <div className="p-4 pb-28 bg-zinc-950 min-h-screen">
+      <h2 className="text-2xl font-bold text-white tracking-tight mb-6 mt-2">Resources</h2>
+      
+      <div className="space-y-8">
+         {/* Music / Wellness Section */}
+         <section>
+          <h3 className="font-bold text-purple-400 text-xs uppercase tracking-widest mb-4 flex items-center gap-2">
+            <Headphones size={14} /> Wellness & Focus
+          </h3>
+          <div className="grid gap-4">
+            <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-1 shadow-lg overflow-hidden">
+              <div className="px-4 py-3 border-b border-zinc-800/50 flex justify-between items-center">
+                 <h4 className="text-xs font-bold text-zinc-400 uppercase">Fleetwood Mac</h4>
+              </div>
+              <div className="aspect-video w-full bg-black">
+                <iframe 
+                  width="100%" 
+                  height="100%" 
+                  src="https://www.youtube.com/embed?listType=search&list=Fleetwood%20Mac%20Hits" 
+                  title="YouTube video player" 
+                  frameBorder="0" 
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" 
+                  allowFullScreen
+                ></iframe>
+              </div>
+            </div>
+
+            <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 shadow-lg">
+              <div className="flex justify-between items-start mb-4">
+                <div>
+                    <h4 className="text-sm font-bold text-white">Alice Cooper</h4>
+                    <p className="text-xs text-zinc-500 mt-0.5">Recommended Album</p>
+                </div>
+                <a href="https://ara1.art/alice" target="_blank" rel="noreferrer" className="text-[10px] bg-indigo-500/10 text-indigo-400 px-3 py-1 rounded-full font-bold hover:bg-indigo-500/20 transition-colors flex items-center gap-1">
+                     Ara's Project <ExternalLink size={10} />
+                </a>
+              </div>
+               {/* Updated Embed */}
+               <iframe 
+                data-testid="embed-iframe"
+                style={{ borderRadius: '12px' }} 
+                src="https://open.spotify.com/embed/album/033cvSPAuSU5ArRfIgQSDU?utm_source=generator&theme=0" 
+                width="100%" 
+                height="152" 
+                frameBorder="0" 
+                allowFullScreen="" 
+                allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" 
+                loading="lazy"
+                title="Alice Cooper Spotify"
+              ></iframe>
+            </div>
+          </div>
+        </section>
+
+        {/* Reference Topics Section */}
+        <section>
+          <h3 className="font-bold text-rose-400 text-xs uppercase tracking-widest mb-4 flex items-center gap-2">
+            <Info size={14} /> Quick References
+          </h3>
+          
+          <a 
+            href="Guardian2172_24-11-2025.pdf" 
+            download="Guardian2172_24-11-2025.pdf"
+            className="w-full mb-4 bg-zinc-900 border border-rose-500/20 hover:border-rose-500/50 p-4 rounded-2xl shadow-lg hover:bg-zinc-800 transition-all flex items-center justify-between group"
+          >
+            <div className="flex items-center gap-4">
+              <div className="bg-rose-500/10 p-2 rounded-xl text-rose-500">
+                <FileDown size={20} />
+              </div>
+              <div className="text-left">
+                <span className="block text-sm font-bold text-white group-hover:text-rose-400 transition-colors">News</span>
+                <span className="text-xs text-zinc-500">Download Original PDF Content</span>
+              </div>
+            </div>
+            <Download size={18} className="text-zinc-600 group-hover:text-rose-500" />
+          </a>
+
+          <div className="space-y-3">
+            <div className="bg-zinc-900 border-l-4 border-rose-900/50 p-5 rounded-r-2xl hover:bg-zinc-800 transition-colors group">
+              <div className="flex justify-between items-start mb-2">
+                <h4 className="font-bold text-white text-sm">MK-Ultra</h4>
+                <a href="https://en.wikipedia.org/wiki/MKUltra" target="_blank" rel="noreferrer" className="text-zinc-600 hover:text-white transition-colors">
+                  <ExternalLink size={16} />
+                </a>
+              </div>
+              <p className="text-xs text-zinc-400 leading-relaxed">
+                CIA behavioral engineering program (1953-1973) involving illegal experiments on human subjects using LSD and sensory deprivation. Officially halted in 1973.
+              </p>
+            </div>
+
+            <div className="bg-zinc-900 border-l-4 border-rose-900/50 p-5 rounded-r-2xl hover:bg-zinc-800 transition-colors group">
+              <div className="flex justify-between items-start mb-2">
+                <h4 className="font-bold text-white text-sm">Communism</h4>
+                <a href="https://en.wikipedia.org/wiki/Communism" target="_blank" rel="noreferrer" className="text-zinc-600 hover:text-white transition-colors">
+                  <ExternalLink size={16} />
+                </a>
+              </div>
+              <p className="text-xs text-zinc-400 leading-relaxed">
+                Socio-political ideology advocating for communal ownership of property and means of production, aiming to eliminate class distinctions.
+              </p>
+            </div>
+
+            <div className="bg-zinc-900 border-l-4 border-rose-900/50 p-5 rounded-r-2xl hover:bg-zinc-800 transition-colors group">
+              <div className="flex justify-between items-start mb-2">
+                <h4 className="font-bold text-white text-sm">Epstein Case Context</h4>
+                <a href="https://en.wikipedia.org/wiki/Jeffrey_Epstein" target="_blank" rel="noreferrer" className="text-zinc-600 hover:text-white transition-colors">
+                  <ExternalLink size={16} />
+                </a>
+              </div>
+              <p className="text-xs text-zinc-400 leading-relaxed">
+                Ongoing unsealing of court documents (2024-2025) exposing associates and flight logs. Focus on public analysis of depositions involving high-profile figures.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section>
+          <h3 className="font-bold text-emerald-500 text-xs uppercase tracking-widest mb-4 pb-1">Legal Databases</h3>
+          <div className="grid gap-3">
+            <ResourceLink 
+              title="AustLII" 
+              desc="Case Law & Legislation Database" 
+              url="http://www.austlii.edu.au/" 
+            />
+            <ResourceLink 
+              title="Federal Register" 
+              desc="Acts and Regulations Repository" 
+              url="https://www.legislation.gov.au/" 
+            />
+          </div>
+        </section>
+
+        <section>
+          <h3 className="font-bold text-emerald-500 text-xs uppercase tracking-widest mb-4 pb-1">Court Portals</h3>
+          <div className="grid gap-3">
+            <ResourceLink 
+              title="Commonwealth Courts Portal" 
+              desc="Federal File Management" 
+              url="https://www.comcourts.gov.au/" 
+            />
+            <ResourceLink 
+              title="eLodgment" 
+              desc="Federal Court Filing System" 
+              url="https://elogin.federalcourt.gov.au/" 
+            />
+          </div>
+        </section>
+
+        <section>
+          <h3 className="font-bold text-emerald-500 text-xs uppercase tracking-widest mb-4 pb-1">Assistance</h3>
+          <div className="grid gap-3">
+             <ResourceLink 
+              title="National Legal Aid" 
+              desc="State/Territory Legal Assistance" 
+              url="https://www.nationallegalaid.org.au/" 
+            />
+            <ResourceLink 
+              title="Justice Connect" 
+              desc="Self-Rep Support Network" 
+              url="https://justiceconnect.org.au/" 
+            />
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+
+  const ResourceLink = ({ title, desc, url }) => (
+    <a href={url} target="_blank" rel="noreferrer" className="flex items-center justify-between p-4 bg-zinc-900 border border-zinc-800 rounded-2xl hover:border-emerald-500/50 transition-all group hover:bg-zinc-800">
+      <div>
+        <h4 className="font-bold text-white text-sm">{title}</h4>
+        <p className="text-xs text-zinc-500 group-hover:text-zinc-400 transition-colors">{desc}</p>
+      </div>
+      <ExternalLink size={16} className="text-zinc-600 group-hover:text-emerald-400 transition-colors" />
+    </a>
+  );
+
+  // --- Modal ---
+  const AddModal = () => (
+    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+      <div className="bg-zinc-900 w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-6 shadow-2xl border border-zinc-800 animate-slide-up">
+        <div className="flex justify-between items-center mb-6">
+          <h3 className="text-xl font-bold text-white tracking-tight">
+            {modalType === 'task' ? 'Create Task' : 'New Entry'}
+          </h3>
+          <button onClick={() => setShowAddModal(false)} className="p-2 hover:bg-zinc-800 rounded-full text-zinc-500 hover:text-white transition-colors">
+            <X size={20} />
+          </button>
+        </div>
+
+        <div className="space-y-5">
+          <div>
+            <label className="block text-xs font-bold text-zinc-500 uppercase mb-2 tracking-wide">Details</label>
+            {modalType === 'note' ? (
+              <textarea 
+                className="w-full p-4 bg-zinc-950 border border-zinc-800 rounded-2xl text-white focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 outline-none h-32 text-sm resize-none"
+                placeholder="What happened today?"
+                value={newItemText}
+                onChange={(e) => setNewItemText(e.target.value)}
+              />
+            ) : (
+              <input 
+                type="text"
+                className="w-full p-4 bg-zinc-950 border border-zinc-800 rounded-2xl text-white focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 outline-none text-sm"
+                placeholder="Task description..."
+                value={newItemText}
+                onChange={(e) => setNewItemText(e.target.value)}
+              />
+            )}
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-bold text-zinc-500 uppercase mb-2 tracking-wide">Category</label>
+              <select 
+                className="w-full p-3 bg-zinc-950 border border-zinc-800 text-white rounded-xl outline-none text-sm"
+                value={newItemCategory}
+                onChange={(e) => setNewItemCategory(e.target.value)}
+              >
+                <option>General</option>
+                <option>Court</option>
+                <option>Evidence</option>
+                <option>Finance</option>
+                <option>Child</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-zinc-500 uppercase mb-2 tracking-wide">Date</label>
+              <input 
+                type={modalType === 'task' ? 'date' : 'datetime-local'}
+                className="w-full p-3 bg-zinc-950 border border-zinc-800 text-white rounded-xl outline-none text-sm"
+                value={newItemDate}
+                onChange={(e) => setNewItemDate(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <button 
+            onClick={modalType === 'task' ? addTask : addNote}
+            className="w-full bg-indigo-600 text-white py-4 rounded-xl font-bold hover:bg-indigo-500 transition-all active:scale-95 mt-2 shadow-lg shadow-indigo-900/20"
+          >
+            Save {modalType === 'task' ? 'Task' : 'Entry'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="bg-zinc-950 min-h-screen font-sans text-zinc-200 selection:bg-indigo-500/30">
+      <Header />
+      
+      <main className="max-w-3xl mx-auto min-h-screen">
+        {activeTab === 'home' && <HomeView />}
+        {activeTab === 'tasks' && <TasksView />}
+        {activeTab === 'journal' && <JournalView />}
+        {activeTab === 'ai' && <AIToolsView />}
+        {activeTab === 'resources' && <ResourcesView />}
+      </main>
+
+      <Navigation />
+      {showAddModal && <AddModal />}
+      
+      <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        
+        :root {
+          font-family: 'Inter', sans-serif;
+        }
+
+        @keyframes slide-up {
+          from { transform: translateY(100%); opacity: 0; }
+          to { transform: translateY(0); opacity: 1; }
+        }
+        .animate-slide-up {
+          animation: slide-up 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        .safe-area-pb {
+          padding-bottom: env(safe-area-inset-bottom);
+        }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar {
+          width: 6px;
+          height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+          background: #09090b; 
+        }
+        ::-webkit-scrollbar-thumb {
+          background: #27272a; 
+          border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+          background: #3f3f46; 
+        }
+        .scrollbar-hide::-webkit-scrollbar {
+            display: none;
+        }
+        .scrollbar-hide {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+      `}</style>
+    </div>
+  );
+};
+
+export default LegalDashboard;
